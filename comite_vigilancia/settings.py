@@ -94,3 +94,8 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 # Campo auto por defecto
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+LOGIN_URL = 'login'              # URL donde Django redirige si no hay login
+LOGIN_REDIRECT_URL = '/'         # A dónde enviar después de iniciar sesión
+LOGOUT_REDIRECT_URL = '/'        # A dónde enviar después de cerrar sesión
+
+AUTH_USER_MODEL = 'vigilancia.AnalistaCIEPS'

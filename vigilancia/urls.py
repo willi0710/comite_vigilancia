@@ -1,6 +1,7 @@
 # vigilancia/urls.py
 from django.urls import path
 from . import views
+from django.contrib.auth import views as auth_views
 
 app_name = 'vigilancia'
 
@@ -17,5 +18,13 @@ urlpatterns = [
     path('ajax/cargar-semanas-estacion/', views.cargar_semanas_cuadrante, name='cargar_semanas_por_estacion'),
     path('metropolitana/', views.metropolitana, name='metropolitana'),
 
+    # Login / Logout
+    path('login/', auth_views.LoginView.as_view(template_name='vigilancia/login.html'), name='login'),
+    path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+
+    # Registro de analista
+    path('registrar/', views.registrar_analista, name='registrar'),
+    
+    
 
 ]

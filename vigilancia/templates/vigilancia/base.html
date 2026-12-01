@@ -15,7 +15,7 @@
 <body>
         <nav class="navbar navbar-expand-lg navbar-light bg-success border-bottom sticky-top">
         <div class="container">
-            <a class="navbar-brand fw-bold text-white" href="{% url 'vigilancia:metropolitana' %}">POLICÍA NACIONAL DE COLOMBIA</a>
+            <a class="navbar-brand fw-bold text-white" href="{% url 'vigilancia:index' %}">POLICÍA NACIONAL DE COLOMBIA</a>
 
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
                     aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
@@ -37,11 +37,23 @@
                
                     <li class="nav-item">
                       <a class="nav-link text-white" href="{% url 'vigilancia:cuadrante_dinamico' %}">Cuadrantes por Estacion</a>
-                    </li>                 
+                    </li>
+                    {% if user.is_authenticated %}                 
                     <li class="nav-item">
                         <a class="nav-link text-white" href="{% url 'vigilancia:cargar_excel' %}">Cargar Delitos</a>
                     </li>
+                    {% endif %}
                 </ul>
+                <div class="d-flex align-items-center ms-3">
+                    {% if user.is_authenticated %}
+                        <span class="text-white me-2 small">Bienvenido, {{ user.username }}</span>
+                        <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm">Salir</a>
+                    {% else %}
+                        <a href="{% url 'login' %}" class="nav-link text-white">Login</a>
+                        <span style="color: white; margin: 0 8px;">|</span>
+                        <a href="{% url 'vigilancia:registrar' %}" class="nav-link text-white">Registrarse</a>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </nav>
