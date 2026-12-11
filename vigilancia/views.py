@@ -3,9 +3,11 @@ import random
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from django.db import DatabaseError, transaction
 
 # --- Librerías de terceros ---
 import pandas as pd
+import re
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.db.models import Sum
@@ -54,6 +56,36 @@ def cargar_excel(request):
         return render(request, 'vigilancia/cargar_excel.html', contexto)
 
     semana = int(semana)
+    
+    nombre, _, extension = archivo.name.rpartition('.')
+
+    if extension.lower() != 'xlsx':
+        messages.error(request, "Solo se admiten archivos Excel con extensión .xlsx.")
+        return render(request, 'vigilancia/cargar_excel.html', contexto)
+
+    coincidencia = re.fullmatch(
+        r'base_delitos_semana([0-9]{2})',
+        nombre,
+        flags=re.IGNORECASE,
+    )
+
+    if coincidencia is None:
+        messages.error(
+            request,
+            "Nombre inválido. Usa el formato base_delitos_semanaNN.xlsx, "
+            "por ejemplo, base_delitos_semana07.xlsx.",
+        )
+        return render(request, 'vigilancia/cargar_excel.html', contexto)
+
+    semana_del_archivo = int(coincidencia.group(1))
+
+    if semana_del_archivo != semana:
+        messages.error(
+            request,
+            f"El archivo indica la semana {semana_del_archivo}, "
+            f"pero seleccionaste la semana {semana}.",
+        )
+        return render(request, 'vigilancia/cargar_excel.html', contexto)
 
     mapeo_tipos = {
         'Homicidio': 'homicidio',
@@ -93,16 +125,72 @@ def cargar_excel(request):
         return render(request, 'vigilancia/cargar_excel.html', contexto)
 
     df['CODIGO_CUADRANTE'] = codigos
+  
+    tipos_validos = {nombre.lower() for nombre in mapeo_tipos}
+    columnas_delitos = [
+        columna for columna in df.columns
+        if columna not in columnas_requeridas
+    ]
 
-    hubo_errores = False
-    
+    if not columnas_delitos:
+        messages.error(request, "El Excel no contiene columnas de delitos.")
+        return render(request, 'vigilancia/cargar_excel.html', contexto)
+
+    for columna in columnas_delitos:
+        tipo, _, anio = str(columna).rpartition(' ')
+        anio_valido = (
+            len(anio) == 4
+            and anio.isascii()
+            and anio.isdecimal()
+            and anio != '0000'
+        )
+
+        if tipo.strip().lower() not in tipos_validos or not anio_valido:
+            messages.error(
+                request,
+                f"Encabezado inválido: «{columna}». "
+                "Usa un tipo de delito válido seguido del año, como «Homicidio 2025».",
+            )
+            return render(request, 'vigilancia/cargar_excel.html', contexto)
+        
+    anios_por_delito = {}
+
+    for columna in columnas_delitos:
+        tipo, _, anio = str(columna).rpartition(' ')
+        anios_por_delito.setdefault(tipo.strip().lower(), set()).add(anio)
+
+    anios = set().union(*anios_por_delito.values())
+
+    if len(anios) != 2:
+        messages.error(request, "El Excel debe contener exactamente dos años.")
+        return render(request, 'vigilancia/cargar_excel.html', contexto)
+
+    columnas_faltantes = [
+        f"{nombre} {anio}"
+        for nombre in mapeo_tipos
+        if nombre.lower() in anios_por_delito
+        for anio in sorted(anios - anios_por_delito[nombre.lower()])
+    ]
+
+    if columnas_faltantes:
+        messages.error(
+            request,
+            f"Faltan columnas para completar el comparativo: "
+            f"{', '.join(columnas_faltantes)}.",
+        )
+        return render(request, 'vigilancia/cargar_excel.html', contexto)
+            
+    errores_cantidades = []
+
     for numero_fila, (_, fila) in enumerate(df.iterrows(), start=2):
-        for columna in df.columns:
-            if columna in columnas_requeridas:
-                continue
-
+        for columna in columnas_delitos:
             cantidad = fila[columna]
-            if pd.isna(cantidad):
+            ubicacion = f"Fila {numero_fila}, columna «{columna}»"
+
+            if pd.isna(cantidad) or str(cantidad).strip() == '':
+                errores_cantidades.append(
+                    f"{ubicacion}: falta la cantidad. Escribe 0 si no hubo casos."
+                )
                 continue
 
             try:
@@ -115,77 +203,62 @@ def cargar_excel(request):
                 or numero < 0
                 or numero != numero.to_integral_value()
             ):
-                messages.error(
-                    request,
-                    f"Fila {numero_fila}, columna «{columna}»: "
-                    f"«{cantidad}» no es un número entero mayor o igual a cero.",
+                errores_cantidades.append(
+                    f"{ubicacion}: «{cantidad}» no es un número entero "
+                    "mayor o igual a cero."
                 )
-                return render(request, 'vigilancia/cargar_excel.html', contexto)
+
+    if errores_cantidades:
+        contexto['errores_cantidades'] = errores_cantidades
+        return render(request, 'vigilancia/cargar_excel.html', contexto)
         
-    for _, fila in df.iterrows():
-        estacion_nombre = str(fila['ESTACION']).strip()
-        cuadrante_nombre = str(fila['CUADRANTE']).strip()
+    tipos_por_nombre = {
+        nombre.lower(): valor for nombre, valor in mapeo_tipos.items()
+    }
 
-        estacion, _ = Estacion.objects.get_or_create(nombre=estacion_nombre)
-        cuadrante, _ = Cuadrante.objects.update_or_create(
-            codigo=fila['CODIGO_CUADRANTE'],
-            defaults={
-                'nombre': cuadrante_nombre,
-                'estacion': estacion,
-            },
-        )
+    try:
+        with transaction.atomic():
+            for _, fila in df.iterrows():
+                estacion_nombre = str(fila['ESTACION']).strip()
+                cuadrante_nombre = str(fila['CUADRANTE']).strip()
 
-        for columna in df.columns:
-            if columna in columnas_requeridas:
-                continue
-
-            try:
-                tipo_excel, anio = columna.rsplit(' ', 1)
-                cantidad = fila[columna]
-
-                if pd.isna(cantidad):
-                    continue
-
-                tipo_excel = tipo_excel.strip().lower()
-                tipo = next(
-                    (
-                        valor
-                        for nombre, valor in mapeo_tipos.items()
-                        if nombre.lower() in tipo_excel
-                    ),
-                    None,
+                estacion, _ = Estacion.objects.get_or_create(
+                    nombre=estacion_nombre,
                 )
-
-                if tipo is None:
-                    hubo_errores = True
-                    messages.warning(
-                        request,
-                        f"Tipo de delito no reconocido en la columna '{columna}'.",
-                    )
-                    continue
-
-                Delito.objects.update_or_create(
-                    tipo=tipo,
-                    fecha=date(int(anio), 7, 1),
-                    cuadrante=cuadrante,
-                    semana=semana,
+                cuadrante, _ = Cuadrante.objects.update_or_create(
+                    codigo=fila['CODIGO_CUADRANTE'],
                     defaults={
-                        'descripcion': 'Cargado desde Excel',
-                        'cantidad': int(cantidad),
+                        'nombre': cuadrante_nombre,
+                        'estacion': estacion,
                     },
                 )
-            except Exception as error:
-                hubo_errores = True
-                messages.error(
-                    request,
-                    f"Error procesando la columna '{columna}': {error}",
-                )
 
-    if hubo_errores:
-        messages.warning(request, "La carga terminó con incidencias. Revisa los avisos.")
-    else:
-        messages.success(request, "Archivo procesado y delitos cargados correctamente.")
+                for columna in columnas_delitos:
+                    cantidad = fila[columna]
+                    if pd.isna(cantidad):
+                        continue
 
+                    tipo_excel, anio = columna.rsplit(' ', 1)
+                    tipo = tipos_por_nombre[tipo_excel.strip().lower()]
+
+                    Delito.objects.update_or_create(
+                        tipo=tipo,
+                        fecha=date(int(anio), 7, 1),
+                        cuadrante=cuadrante,
+                        semana=semana,
+                        defaults={
+                            'descripcion': 'Cargado desde Excel',
+                            'cantidad': int(Decimal(str(cantidad).strip())),
+                        },
+                    )
+    except DatabaseError:
+        messages.error(
+            request,
+            "No se pudo guardar el Excel. Se revirtieron los cambios de esta carga.",
+        )
+        return render(request, 'vigilancia/cargar_excel.html', contexto)
+
+    messages.success(request, "Archivo procesado y delitos cargados correctamente.")
     return redirect('vigilancia:cargar_excel')
 
     semanas_disponibles = Delito.objects.values_list('semana', flat=True).distinct().order_by('semana')
@@ -278,8 +351,30 @@ def estacion(request, estacion_id):
     delitos_estacion = Delito.objects.filter(cuadrante__estacion=estacion)
     delitos_periodo = Delito.objects.all()
 
+    semanas_comunes = []
+    semanas_faltantes = []
+    sin_semanas_comunes = False
+
     if semana:
         delitos_periodo = delitos_periodo.filter(semana=semana)
+    else:
+        anterior, actual, semanas_comunes, semanas_faltantes = (
+            obtener_periodo_consolidado(delitos_periodo)
+        )
+
+        if semanas_comunes:
+            delitos_periodo = delitos_periodo.filter(
+                fecha__year__in=[anterior, actual],
+                semana__in=semanas_comunes,
+            )
+        elif actual is not None:
+            sin_semanas_comunes = True
+            delitos_periodo = delitos_periodo.filter(
+                fecha__year=actual,
+                semana__isnull=False,
+            )
+        else:
+            delitos_periodo = delitos_periodo.none()
 
     anios = list(
         delitos_periodo.order_by('-fecha__year')
@@ -289,9 +384,10 @@ def estacion(request, estacion_id):
     anio_actual = anios[0] if anios else None
     anio_anterior = anios[1] if len(anios) == 2 else None
 
-    delitos = delitos_estacion.filter(fecha__year__in=anios)
-    if semana:
-        delitos = delitos.filter(semana=semana)
+    delitos = delitos_periodo.filter(
+        cuadrante__estacion=estacion,
+        fecha__year__in=anios,
+    )
 
     resumen = defaultdict(lambda: defaultdict(int))
     for delito in delitos:
@@ -337,6 +433,10 @@ def estacion(request, estacion_id):
         'semana_seleccionada': semana,
         'anio_anterior': anio_anterior,
         'anio_actual': anio_actual,
+        'semanas_comunes': semanas_comunes,
+        'semanas_faltantes': semanas_faltantes,
+        'sin_semanas_comunes': sin_semanas_comunes,
+        
     })
 
 def cuadrante_dinamico(request):
@@ -354,8 +454,27 @@ def cargar_datos_cuadrante(request):
     cuadrante = get_object_or_404(Cuadrante, id=cuadrante_id)
 
     delitos_periodo = Delito.objects.all()
+    semanas_faltantes = []
+
     if semana:
         delitos_periodo = delitos_periodo.filter(semana=semana)
+    else:
+        anterior, actual, semanas_comunes, semanas_faltantes = (
+            obtener_periodo_consolidado(delitos_periodo)
+        )
+
+        if semanas_comunes:
+            delitos_periodo = delitos_periodo.filter(
+                fecha__year__in=[anterior, actual],
+                semana__in=semanas_comunes,
+            )
+        elif actual is not None:
+            delitos_periodo = delitos_periodo.filter(
+                fecha__year=actual,
+                semana__isnull=False,
+            )
+        else:
+            delitos_periodo = delitos_periodo.none()
 
     anios = list(
         delitos_periodo.order_by('-fecha__year')
@@ -403,6 +522,7 @@ def cargar_datos_cuadrante(request):
         'anio_anterior': anio_anterior,
         'anio_actual': anio_actual,
         'tabla': tabla,
+        'semanas_faltantes': semanas_faltantes,
     })
 
 def cargar_semanas_cuadrante(request):
@@ -431,12 +551,60 @@ def cargar_semanas_por_estacion(request):
     )
     return JsonResponse(list(semanas), safe=False)
 
+def obtener_periodo_consolidado(delitos):
+    semanas_por_anio = {}
+
+    for anio, semana in (
+        delitos.filter(semana__isnull=False)
+        .order_by()
+        .values_list('fecha__year', 'semana')
+        .distinct()
+    ):
+        semanas_por_anio.setdefault(anio, set()).add(semana)
+
+    if not semanas_por_anio:
+        return None, None, [], []
+
+    anio_actual = max(semanas_por_anio)
+    anio_anterior = anio_actual - 1
+
+    semanas_actuales = semanas_por_anio[anio_actual]
+    semanas_anteriores = semanas_por_anio.get(anio_anterior, set())
+
+    semanas_comunes = sorted(semanas_actuales & semanas_anteriores)
+    semanas_faltantes = sorted(
+        set(range(1, max(semanas_actuales) + 1)) - semanas_actuales
+    )
+
+    return anio_anterior, anio_actual, semanas_comunes, semanas_faltantes
 def metropolitana(request):
     semana = request.GET.get('semana')
     delitos = Delito.objects.all()
 
+    semanas_comunes = []
+    semanas_faltantes = []
+    sin_semanas_comunes = False
+
     if semana:
         delitos = delitos.filter(semana=semana)
+    else:
+        anterior, actual, semanas_comunes, semanas_faltantes = (
+            obtener_periodo_consolidado(delitos)
+        )
+
+        if semanas_comunes:
+            delitos = delitos.filter(
+                fecha__year__in=[anterior, actual],
+                semana__in=semanas_comunes,
+            )
+        elif actual is not None:
+            sin_semanas_comunes = True
+            delitos = delitos.filter(
+                fecha__year=actual,
+                semana__isnull=False,
+            )
+        else:
+            delitos = delitos.none()
 
     tipos_delito = dict(Delito._meta.get_field('tipo').choices)
     tabla = defaultdict(lambda: defaultdict(int))
@@ -488,6 +656,9 @@ def metropolitana(request):
         'semanas': semanas,
         'anio_anterior': anio_anterior,
         'anio_actual': anio_actual,
+        'semanas_comunes': semanas_comunes,
+        'semanas_faltantes': semanas_faltantes,
+        'sin_semanas_comunes': sin_semanas_comunes,
     }
     return render(request, 'vigilancia/metropolitana.html', context)
 

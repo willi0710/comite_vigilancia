@@ -1,11 +1,11 @@
 {% extends 'vigilancia/base.html' %}
 {% block content %}
 
-<div class="container mt-5">
-    <h3 class="mb-4 text-center">Análisis Estadístico Cuadrantes</h3>
+<div class="container mt-3">
+    <h3 class="mb-3 text-center fw-bold">Análisis Estadístico Cuadrantes</h3>
 
     </div>
-<div class="row g-3 mb-3">
+<div class="row g-3 mb-3 filtros-cuadrante">
         <div class="col-12 col-lg-3">
             <label for="selectEstacion" class="form-label">Estación:</label>
             <select id="selectEstacion" class="form-select">
@@ -27,7 +27,7 @@
             <div id="detalleCodigoCuadrante" hidden>
                 <label for="textoCodigoCuadrante" class="form-label">Código:</label>
                 <output id="textoCodigoCuadrante"
-                        class="form-control-plaintext mt-3 font-monospace text-black fs-6 user-select-all text-break"></output>
+                        class="form-control-plaintext font-monospace text-black fs-6 user-select-all text-break"></output>
             </div>
         </div>
 
@@ -39,7 +39,15 @@
         </div>
     </div>
 
-    <div id="resultado" class="table-responsive" aria-live="polite"></div>
+    <div class="row gx-4 gy-2">
+        <div class="col-12 col-lg-7">
+            <div id="resultado" class="table-responsive" aria-live="polite"></div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div id="graficoDelitos"></div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -47,6 +55,7 @@ const selectEstacion = document.getElementById("selectEstacion");
 const selectCuadrante = document.getElementById("selectCuadrante");
 const selectSemana = document.getElementById("selectSemana");
 const resultado = document.getElementById("resultado");
+const graficoDelitos = document.getElementById("graficoDelitos");
 const detalleCodigo = document.getElementById("detalleCodigoCuadrante");
 const textoCodigo = document.getElementById("textoCodigoCuadrante");
 
@@ -164,6 +173,7 @@ selectCuadrante.addEventListener("change", async function () {
 
 selectSemana.addEventListener("change", cargarDatos);
 
+
 async function cargarDatos() {
     const consulta = ++ultimaConsultaDatos;
     const cuadranteId = selectCuadrante.value;
@@ -203,7 +213,7 @@ async function cargarDatos() {
             if (!hayComparativo) {
                 return `
                     <tr>
-                        <td>${fila.tipo}</td>
+                        <td class="fw-bold">${fila.tipo}</td>
                         <td>${fila.valor_actual}</td>
                     </tr>
                 `;
@@ -221,10 +231,18 @@ async function cargarDatos() {
 
             return `
                 <tr>
-                    <td>${fila.tipo}</td>
+                    <td class="fw-bold">${fila.tipo}</td>
                     <td>${fila.valor_anterior}</td>
                     <td>${fila.valor_actual}</td>
-                    <td><span class="${clase}">${signo}${fila.variacion}</span></td>
+                    <td>
+                        <span class="badge ${fila.variacion > 0
+                            ? 'text-bg-danger'
+                            : fila.variacion < 0
+                                ? 'text-bg-success'
+                                : 'text-bg-warning'}">
+                            ${signo}${fila.variacion}
+                        </span>
+                    </td>
                     <td>
                         ${fila.porcentaje === null
                             ? '<span class="text-muted">NA (base 0)</span>'
@@ -235,14 +253,25 @@ async function cargarDatos() {
         }).join("");
 
         resultado.innerHTML = `
-            <table class="table table-bordered mt-4">
-                <thead class="table-dark">
+            <table class="table table-bordered">
+                <thead class="encabezado-institucional">
                     <tr><th>Tipo de delito</th>${encabezados}</tr>
                 </thead>
                 <tbody>${filas}</tbody>
             </table>
         `;
-    } catch {
+        mostrarGraficoDelitos(data, graficoDelitos, "Delitos por Cuadrante");
+
+        if (!semana && data.semanas_faltantes.length > 0) {
+            const aviso = document.createElement("p");
+            aviso.className = "alert alert-warning";
+            aviso.textContent =
+                `Semanas pendientes en ${data.anio_actual}: ${data.semanas_faltantes.join(", ")}`;
+            resultado.prepend(aviso);
+        }
+    } catch (error) {
+        console.error("Error en cargarDatos:", error);
+
         if (consulta === ultimaConsultaDatos) {
             resultado.textContent = "No se pudieron cargar los datos del cuadrante.";
         }

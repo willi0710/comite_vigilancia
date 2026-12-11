@@ -103,7 +103,7 @@ footer {
     padding: 10px 0;
     color: white;
     text-align: center;
-    margin-top: 30px;
+    margin-top: 8px;
 }
 
 /* Estilo para alertas */
@@ -136,3 +136,65 @@ body {
     margin-top: 30px;
 }
 
+.table > thead.encabezado-institucional > tr > th {
+    --bs-table-bg: rgb(var(--bs-success-rgb));
+    --bs-table-color: #fff;
+    background-color: var(--bs-table-bg);
+    color: var(--bs-table-color);
+}
+
+.titulo-grafico {
+    margin: 20px 0 8px;
+    padding: 12px 15px;
+    border: 1px solid var(--bs-border-color);
+    font-size: 14px;
+    line-height: 1.5;
+    background-color: rgb(var(--bs-success-rgb));
+    color: #fff;
+}
+
+.filtros-cuadrante .form-label {
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.filtros-cuadrante .form-select {
+    width: 100%;
+    margin: 0;
+}
+
+.grupo-delito {
+    margin-bottom: 2px;
+}
+
+.filtros-compactos select.form-select {
+    margin-block: 0;
+}
+
+.navbar .nav-link[aria-current="page"] {
+    font-weight: 700;
+}
+
+.navbar .nav-link[aria-current="page"],
+.navbar .nav-link:hover,
+.navbar .nav-link:focus-visible {
+    text-decoration: underline;
+    text-decoration-color: #fff;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+}
+
+.panel-carga-delitos {
+    max-width: 34rem;
+    margin-inline: auto;
+}
+
+.campo-semana {
+    width: 7rem;
+    max-width: 100%;
+}
+
+.panel-carga-delitos select.form-select {
+    width: 100%;
+    margin: 0;
+}

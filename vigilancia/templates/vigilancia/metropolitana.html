@@ -2,8 +2,10 @@
 {% block content %}
 
 <div class="container mt-4">
-    <form method="get" class="d-flex align-items-center gap-3 mb-3">
-        <label for="semanaSelect" class="form-label mb-0">Semana:</label>
+    
+    <h3 class="mb-4 text-center fw-bold">Analisis Estadistico Metropolitana</h3>
+    <form method="get" class="d-flex align-items-center gap-3 mb-2 filtros-compactos">
+        <label for="semanaSelect" class="form-label mb-0 fw-bold">Semana:</label>
         <select id="semanaSelect" name="semana" class="form-select" style="width: auto; min-width: 150px;" onchange="this.form.submit()">
             <option value="">Consolidado</option>
             {% for s in semanas %}
@@ -11,11 +13,17 @@
             {% endfor %}
         </select>
     </form>
-
-    <h3 class="mb-4 text-center">Analisis Estadistico Metropolitana</h3>
-    
+    {% if not semana_seleccionada and semanas_faltantes %}
+    <p class="alert alert-warning">
+        <strong>Semanas pendientes en {{ anio_actual }}:</strong>
+        {{ semanas_faltantes|join:", " }}
+    </p>
+    {% endif %} 
+    <div class="row gx-4 gy-2">
+        <div class="col-12 col-lg-7">
+            <div class="table-responsive">
     <table class="table table-striped">
-    <thead>
+    <thead class="encabezado-institucional">
         <tr>
             <th>Tipo de delito</th>
             {% if anio_anterior %}
@@ -31,7 +39,7 @@
     <tbody>
         {% for fila in tabla %}
             <tr>
-                <td>{{ fila.tipo }}</td>
+                <td class="fw-bold">{{ fila.tipo }}</td>
                 {% if anio_anterior %}
                     <td>{{ fila.valor_anterior }}</td>
                 {% endif %}
@@ -39,11 +47,11 @@
                 {% if anio_anterior %}
                     <td>
                         {% if fila.variacion > 0 %}
-                            <span class="text-danger">+{{ fila.variacion }}</span>
+                            <span class="badge text-bg-danger">+{{ fila.variacion }}</span>
                         {% elif fila.variacion < 0 %}
-                            <span class="text-success">{{ fila.variacion }}</span>
+                            <span class="badge text-bg-success">{{ fila.variacion }}</span>
                         {% else %}
-                            <span class="text-warning">{{ fila.variacion }}</span>
+                            <span class="badge text-bg-warning">{{ fila.variacion }}</span>
                         {% endif %}
                     </td>
                     <td>
@@ -66,6 +74,32 @@
         {% endfor %}
     </tbody>
 </table>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <div id="graficoDelitos"></div>
+    </div>
+</div>
+{{ tabla|json_script:"datos-tabla-delitos" }}
+{{ anio_anterior|json_script:"dato-anio-anterior" }}
+{{ anio_actual|json_script:"dato-anio-actual" }}
+
+<script>
+    const datosGrafico = {
+        tabla: JSON.parse(document.getElementById("datos-tabla-delitos").textContent),
+        anio_anterior: JSON.parse(document.getElementById("dato-anio-anterior").textContent),
+        anio_actual: JSON.parse(document.getElementById("dato-anio-actual").textContent),
+    };
+
+    if (datosGrafico.tabla.length && datosGrafico.anio_actual != null) {
+        mostrarGraficoDelitos(
+            datosGrafico,
+            document.getElementById("graficoDelitos"),
+            "Delitos por Metropolitana"
+        );
+    }
+</script>
 </div>
 
 {% endblock %}
