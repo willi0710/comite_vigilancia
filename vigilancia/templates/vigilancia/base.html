@@ -53,7 +53,7 @@
                         </a>
                     </li>
 
-                    {% if user.is_authenticated %}
+                    {% if perms.vigilancia.add_delito and perms.vigilancia.change_delito %}
                         <li class="nav-item">
                             <a class="nav-link text-white"
                             href="{% url 'vigilancia:cargar_excel' %}"

@@ -46,7 +46,7 @@
 
             <button type="submit" class="btn btn-success">Cargar</button>
         </form>
-
+        {% if perms.vigilancia.delete_delito %}
         <form method="post"
               action="{% url 'vigilancia:eliminar_semana' %}"
               class="mt-4 pt-3 border-top"
@@ -75,6 +75,7 @@
                 </div>
             </div>
         </form>
+        {% endif %}
     </div>
 </div>
 

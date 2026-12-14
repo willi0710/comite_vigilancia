@@ -13,7 +13,7 @@ from django.contrib import messages
 from django.db.models import Sum
 from django.views.decorators.http import require_POST
 from django.http import JsonResponse
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import login
 from django.core.mail import send_mail
@@ -29,7 +29,12 @@ def index(request):
     return render(request, 'vigilancia/index.html', {
         'estaciones': estaciones,
     })
+    
 @login_required
+@permission_required(
+    ('vigilancia.add_delito', 'vigilancia.change_delito'),
+    raise_exception=True,
+)
 def cargar_excel(request):
     semanas_disponibles = (
         Delito.objects.values_list('semana', flat=True)
@@ -662,20 +667,32 @@ def metropolitana(request):
     }
     return render(request, 'vigilancia/metropolitana.html', context)
 
+@login_required
+@permission_required('vigilancia.delete_delito', raise_exception=True)
 @require_POST
 def eliminar_semana(request):
-    semana = request.POST.get('semana')
+    semana_recibida = request.POST.get('semana', '').strip()
 
-    if not semana or not semana.isdigit():
-        messages.error(request, "Número de semana inválido.")
+    if not re.fullmatch(r'[0-9]{1,2}', semana_recibida):
+        messages.error(request, "Número de semana inválido. Usa un valor entre 1 y 52.")
         return redirect('vigilancia:cargar_excel')
 
-    semana = int(semana)
-    delitos_a_eliminar = Delito.objects.filter(semana=semana)
-    cantidad = delitos_a_eliminar.count()
-    delitos_a_eliminar.delete()
+    semana = int(semana_recibida)
+    if not 1 <= semana <= 52:
+        messages.error(request, "Número de semana inválido. Usa un valor entre 1 y 52.")
+        return redirect('vigilancia:cargar_excel')
 
-    messages.success(request, f"Se eliminaron {cantidad} delitos registrados en la semana {semana}.")
+    _, eliminados_por_modelo = Delito.objects.filter(semana=semana).delete()
+    cantidad = eliminados_por_modelo.get(Delito._meta.label, 0)
+
+    if cantidad:
+        messages.success(
+            request,
+            f"Se eliminaron {cantidad} delitos registrados en la semana {semana}.",
+        )
+    else:
+        messages.info(request, f"No hay delitos registrados en la semana {semana}.")
+
     return redirect('vigilancia:cargar_excel')
 
 def lista_estaciones(request):
