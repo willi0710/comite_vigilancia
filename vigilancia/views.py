@@ -223,20 +223,60 @@ def cargar_excel(request):
 
     try:
         with transaction.atomic():
-            for _, fila in df.iterrows():
-                estacion_nombre = str(fila['ESTACION']).strip()
-                cuadrante_nombre = str(fila['CUADRANTE']).strip()
+            cuadrantes_por_codigo = {
+                cuadrante.codigo: cuadrante
+                for cuadrante in Cuadrante.objects.select_related('estacion').filter(
+                    codigo__in=df['CODIGO_CUADRANTE'].tolist()
+                )
+            }
 
-                estacion, _ = Estacion.objects.get_or_create(
-                    nombre=estacion_nombre,
+            for numero_fila, (_, fila) in enumerate(df.iterrows(), start=2):
+                codigo = fila['CODIGO_CUADRANTE']
+                cuadrante = cuadrantes_por_codigo.get(codigo)
+
+                if cuadrante is None:
+                    messages.error(
+                        request,
+                        f"Fila {numero_fila}. El código «{codigo}» no existe "
+                        "en el catálogo de cuadrantes.",
+                    )
+                    return render(request, 'vigilancia/cargar_excel.html', contexto)
+
+                estacion_excel = str(fila['ESTACION']).strip()
+                cuadrante_excel = str(fila['CUADRANTE']).strip()
+                estacion_catalogo = cuadrante.estacion.nombre.strip()
+                cuadrante_catalogo = cuadrante.nombre.strip()
+
+                if (
+                    estacion_excel.casefold() != estacion_catalogo.casefold()
+                    or cuadrante_excel.casefold() != cuadrante_catalogo.casefold()
+                ):
+                    messages.error(
+                        request,
+                        f"Fila {numero_fila}. Para el código «{codigo}», el catálogo "
+                        f"indica la estación «{estacion_catalogo}» y el cuadrante "
+                        f"«{cuadrante_catalogo}». Revisa ambos nombres en el Excel.",
+                    )
+                    return render(request, 'vigilancia/cargar_excel.html', contexto)
+            
+            codigos_catalogo = set(
+                Cuadrante.objects.values_list('codigo', flat=True)
+            )
+            codigos_faltantes = sorted(
+                codigos_catalogo - cuadrantes_por_codigo.keys()
+            )
+
+            if codigos_faltantes:
+                messages.error(
+                    request,
+                    f"El Excel está incompleto. Faltan "
+                    f"{len(codigos_faltantes)} cuadrantes: "
+                    f"{', '.join(codigos_faltantes)}.",
                 )
-                cuadrante, _ = Cuadrante.objects.update_or_create(
-                    codigo=fila['CODIGO_CUADRANTE'],
-                    defaults={
-                        'nombre': cuadrante_nombre,
-                        'estacion': estacion,
-                    },
-                )
+                return render(request, 'vigilancia/cargar_excel.html', contexto)
+            
+            for _, fila in df.iterrows():
+                cuadrante = cuadrantes_por_codigo[fila['CODIGO_CUADRANTE']]
 
                 for columna in columnas_delitos:
                     cantidad = fila[columna]

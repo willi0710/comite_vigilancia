@@ -1,5 +1,4 @@
 from contextlib import ExitStack
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pandas as pd
@@ -7,6 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase
+from django.contrib.auth import get_user_model
 
 from .models import Cuadrante, Delito, Estacion
 from .views import cargar_excel
@@ -20,20 +20,26 @@ class CargaExcelTest(TestCase):
                 "CUADRANTE": "Cuadrante de prueba",
                 "CODIGO_CUADRANTE": "PRUEBA-001",
                 "Homicidio 2025": 5,
+                "Homicidio 2026": 3,
             }
         ])
-
+        estacion = Estacion.objects.create(nombre="Estación de prueba")
+        cuadrante = Cuadrante.objects.create(
+            nombre="Cuadrante de prueba",
+            codigo="PRUEBA-001",
+            estacion=estacion,
+        )
         solicitud = RequestFactory().post(
             "/",
             {
                 "semana": "3",
                 "archivo": SimpleUploadedFile(
-                    "prueba.xlsx",
+                    "base_delitos_semana03.xlsx",
                     b"contenido de prueba",
                 ),
             },
         )
-        solicitud.user = SimpleNamespace(is_authenticated=True)
+        solicitud.user = get_user_model()(is_active=True, is_superuser=True)
 
         guardar_delito = Delito.objects.update_or_create
 
@@ -68,11 +74,12 @@ class CargaExcelTest(TestCase):
             mensaje_error.call_args.args[1],
         )
         self.assertFalse(
-            Delito.objects.filter(cuadrante__codigo="PRUEBA-001").exists()
+            Delito.objects.filter(cuadrante=cuadrante).exists()
         )
-        self.assertFalse(
-            Cuadrante.objects.filter(codigo="PRUEBA-001").exists()
+        self.assertTrue(
+            Cuadrante.objects.filter(pk=cuadrante.pk).exists()
         )
-        self.assertFalse(
-            Estacion.objects.filter(nombre="Estación de prueba").exists()
+        self.assertTrue(
+            Estacion.objects.filter(pk=estacion.pk).exists()
         )
+        
