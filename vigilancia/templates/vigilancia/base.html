@@ -69,6 +69,7 @@
                         <form method="post" action="{% url 'logout' %}" class="m-0">
                         {% csrf_token %}
                             <button type="submit" class="btn btn-outline-light btn-sm">Salir</button>
+                        </form>
                     {% else %}
                         <a href="{% url 'login' %}" class="nav-link text-white">Login</a>
                         <span style="color: white; margin: 0 8px;">|</span>
