@@ -198,3 +198,11 @@ body {
     width: 100%;
     margin: 0;
 }
+
+.descripcion-portada {
+    max-width: 810px;
+    font-size: 1.05rem;
+    line-height: 1.65;
+    text-align: center;
+}
+

@@ -1,27 +1,31 @@
 {% extends 'vigilancia/base.html' %}
+
 {% block content %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bienvenidos</title>
-    
-</head>
-<body>
-    <div class="container mt-5">
-        <div class="text-center">
-            <h4 class="display-4">POLICIA METROPOLITANA SANTIAGO DE CALI</h4>
-            <h1 class="display-4">Comité de Vigilancia </h1>
-                      
-            <a href="{% url 'vigilancia:metropolitana' %}" class="btn btn-success btn-lg mt-3">Analisis Estadistico </a>
-            <div class="mt-4">
-            <a href="{% url 'login' %}" style="font-size: 0.9rem; color: #555;">Acceso Analista CIEPS</a>
-            </div>
-        </div>
+<div class="container py-5 text-center">
+    <h1 class="display-5 fw-bold mb-3">
+        Análisis Estratégico de Seguridad y Convivencia
+    </h1>
+
+    <p class="mx-auto mb-3 descripcion-portada">
+        Plataforma web para el análisis de estadísticas delictivas
+        en Santiago de Cali, diseñada para facilitar la planeación del servicio
+        de Policía mediante los comités de convivencia y seguridad ciudadana,
+        respaldando con datos la toma de decisiones estratégicas a nivel de
+        Metropolitana, estaciones y cuadrantes.
+    </p>
+
+    <p class="small text-muted mb-4">
+        Datos de prueba para la Metropolitana de Santiago de Cali
+    </p>
+
+    <a href="{% url 'vigilancia:metropolitana' %}" class="btn btn-success btn-lg">
+        Ver estadísticas
+    </a>
+
+    <div class="mt-4">
+        <a href="{% url 'login' %}" class="small text-muted">
+            Acceso Analista CIEPS
+        </a>
     </div>
-
-</body>
-</html>
+</div>
 {% endblock %}
-
