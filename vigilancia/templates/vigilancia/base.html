@@ -66,7 +66,9 @@
                 <div class="d-flex align-items-center ms-3">
                     {% if user.is_authenticated %}
                         <span class="text-white me-2 small">Bienvenido, {{ user.username }}</span>
-                        <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm">Salir</a>
+                        <form method="post" action="{% url 'logout' %}" class="m-0">
+                        {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-light btn-sm">Salir</button>
                     {% else %}
                         <a href="{% url 'login' %}" class="nav-link text-white">Login</a>
                         <span style="color: white; margin: 0 8px;">|</span>
